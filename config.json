@@ -1,0 +1,212 @@
+{
+  "id": "autoforward",
+  "name": "Auto Forward",
+  "short_description": "Automatically forward payments to a Lightning address or LNURL-pay link.",
+  "tile": "/ext-assets/autoforward/assets/icon.png",
+  "version": "0.1.0",
+  "min_lnbits_version": "1.7.1",
+  "extension_type": "wasm",
+  "contributors": [
+    {
+      "name": "arcbtc",
+      "uri": "https://github.com/arcbtc",
+      "role": "Contributor"
+    },
+    {
+      "name": "talvasconcelos",
+      "uri": "https://github.com/talvasconcelos",
+      "role": "Contributor"
+    },
+    {
+      "name": "dni",
+      "uri": "https://github.com/dni",
+      "role": "Developer"
+    }
+  ],
+  "license": "MIT",
+  "wasm": {
+    "module": "wasm/autoforward.wasm",
+    "wit": "wasm/autoforward.wit",
+    "world": "autoforward",
+    "exports": [
+      {
+        "name": "list-wallets",
+        "visibility": "authenticated",
+        "sync": true
+      },
+      {
+        "name": "links",
+        "visibility": "authenticated",
+        "sync": true
+      },
+      {
+        "name": "create-link",
+        "visibility": "authenticated",
+        "sync": true
+      },
+      {
+        "name": "link",
+        "visibility": "authenticated",
+        "sync": true
+      },
+      {
+        "name": "update-link",
+        "visibility": "authenticated",
+        "sync": true
+      },
+      {
+        "name": "delete-link",
+        "visibility": "authenticated",
+        "sync": true
+      },
+      {
+        "name": "activity",
+        "visibility": "authenticated",
+        "sync": true
+      },
+      {
+        "name": "record-payment",
+        "visibility": "event",
+        "sync": true
+      },
+      {
+        "name": "recover",
+        "visibility": "event",
+        "sync": true
+      }
+    ]
+  },
+  "events": {
+    "onInvoicePaid": "record-payment"
+  },
+  "ui_routes": [
+    {
+      "path": "/autoforward",
+      "auth": "user",
+      "entrypoint": "ui/index.html"
+    }
+  ],
+  "api_routes": [
+    {
+      "method": "GET",
+      "path": "/wallets",
+      "export": "list-wallets",
+      "auth": "user",
+      "response_mode": "http"
+    },
+    {
+      "method": "GET",
+      "path": "/links",
+      "export": "links",
+      "auth": "user",
+      "response_mode": "http"
+    },
+    {
+      "method": "POST",
+      "path": "/links",
+      "export": "create-link",
+      "auth": "user",
+      "response_mode": "http"
+    },
+    {
+      "method": "GET",
+      "path": "/links/{link_id}",
+      "export": "link",
+      "auth": "user",
+      "response_mode": "http",
+      "path_params": {
+        "link_id": "link_id"
+      }
+    },
+    {
+      "method": "PUT",
+      "path": "/links/{link_id}",
+      "export": "update-link",
+      "auth": "user",
+      "response_mode": "http",
+      "path_params": {
+        "link_id": "link_id"
+      }
+    },
+    {
+      "method": "DELETE",
+      "path": "/links/{link_id}",
+      "export": "delete-link",
+      "auth": "user",
+      "response_mode": "http",
+      "path_params": {
+        "link_id": "link_id"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/activity",
+      "export": "activity",
+      "auth": "user",
+      "response_mode": "http"
+    }
+  ],
+  "permissions": [
+    {
+      "id": "ext.storage.read",
+      "description": "Read your forwarding rules and queued receipts."
+    },
+    {
+      "id": "ext.storage.write",
+      "description": "Save rules and track each transfer."
+    },
+    {
+      "id": "ext.storage.transaction",
+      "description": "Reserve incoming and outgoing hashes atomically."
+    },
+    {
+      "id": "ext.storage.read_public",
+      "description": "Detect forwarding loops across accounts using a Boolean marker only.",
+      "policies": [
+        {
+          "table_name": "outbound",
+          "public_fields": [
+            "reserved"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "wallet.list",
+      "description": "Choose owned Lightning wallets."
+    },
+    {
+      "id": "wallet.balance.read",
+      "description": "Apply the wallet fee reserve before forwarding."
+    },
+    {
+      "id": "utils.basic",
+      "description": "Verify BOLT11 invoice amounts, hashes and expiry."
+    },
+    {
+      "id": "wallet.payments.watch",
+      "description": "Receive settlement events from specifically approved wallets."
+    },
+    {
+      "id": "wallet.payments.refresh",
+      "description": "Check local destinations and resolve pending payments by hash."
+    },
+    {
+      "id": "wallet.pay_invoice_background",
+      "description": "Fetch an LNURL invoice and pay with a separate per-wallet grant."
+    },
+    {
+      "id": "scheduler.user",
+      "description": "Process queued incoming payments and reconcile interrupted transfers each minute.",
+      "policies": [
+        {
+          "handler": "recover",
+          "cron_expression": "* * * * *",
+          "timezone": "UTC",
+          "max_jobs_per_user": 1
+        }
+      ]
+    }
+  ],
+  "warning": "Requires LNbits dev e3a66e8035a8708cae1614312dadfe57cd26d21e. Development only. External forwarding is blocked until wallet ownership can be checked safely."
+}
