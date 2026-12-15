@@ -9,7 +9,8 @@ const _hoisted_5 = ["onClick"]
 const _hoisted_6 = { class: "text-blue" }
 const _hoisted_7 = { class: "text-caption q-mt-sm q-mb-none" }
 const _hoisted_8 = ["onClick"]
-const _hoisted_9 = { class: "row q-mt-lg" }
+const _hoisted_9 = { class: "q-gutter-md" }
+const _hoisted_10 = { class: "row q-mt-lg" }
 
 return function render(_ctx, _cache) {
   const _component_q_btn = _resolveComponent("q-btn")
@@ -27,7 +28,6 @@ return function render(_ctx, _cache) {
   const _component_q_list = _resolveComponent("q-list")
   const _component_q_select = _resolveComponent("q-select")
   const _component_q_input = _resolveComponent("q-input")
-  const _component_q_form = _resolveComponent("q-form")
   const _component_q_dialog = _resolveComponent("q-dialog")
   const _directive_close_popup = _resolveDirective("close-popup")
 
@@ -38,6 +38,7 @@ return function render(_ctx, _cache) {
           _createVNode(_component_q_card_section, null, {
             default: _withCtx(() => [
               _createVNode(_component_q_btn, {
+                disable: _ctx.loading,
                 unelevated: "",
                 color: "primary",
                 onClick: $event => (_ctx.formDialog.show = true)
@@ -46,7 +47,7 @@ return function render(_ctx, _cache) {
                   _createTextVNode("New scrub link", -1 /* CACHED */)
                 ]))]),
                 _: 1 /* STABLE */
-              }, 8 /* PROPS */, ["onClick"])
+              }, 8 /* PROPS */, ["disable", "onClick"])
             ]),
             _: 1 /* STABLE */
           })
@@ -324,101 +325,97 @@ return function render(_ctx, _cache) {
       default: _withCtx(() => [
         _createVNode(_component_q_card, { class: "q-pa-lg q-pt-xl lnbits__dialog-card" }, {
           default: _withCtx(() => [
-            _createVNode(_component_q_form, {
-              onSubmit: _ctx.sendFormData,
-              class: "q-gutter-md"
-            }, {
-              default: _withCtx(() => [
-                _createVNode(_component_q_select, {
-                  filled: "",
-                  dense: "",
-                  "map-options": "",
-                  "emit-value": "",
-                  disable: !!_ctx.formDialog.data.id,
-                  modelValue: _ctx.formDialog.data.wallet,
-                  "onUpdate:modelValue": $event => ((_ctx.formDialog.data.wallet) = $event),
-                  options: _ctx.wallets,
-                  label: "Wallet *"
-                }, null, 8 /* PROPS */, ["disable", "modelValue", "onUpdate:modelValue", "options"]),
-                _createVNode(_component_q_input, {
-                  filled: "",
-                  dense: "",
-                  modelValue: _ctx.formDialog.data.description,
-                  "onUpdate:modelValue": $event => ((_ctx.formDialog.data.description) = $event),
-                  modelModifiers: { trim: true },
-                  type: "text",
-                  label: "Description *",
-                  maxlength: "512"
-                }, null, 8 /* PROPS */, ["modelValue", "onUpdate:modelValue"]),
-                _createVNode(_component_q_input, {
-                  filled: "",
-                  dense: "",
-                  modelValue: _ctx.formDialog.data.payoraddress,
-                  "onUpdate:modelValue": $event => ((_ctx.formDialog.data.payoraddress) = $event),
-                  modelModifiers: { trim: true },
-                  type: "text",
-                  label: "LNURLPay or LNAdress *",
-                  maxlength: "2048"
-                }, null, 8 /* PROPS */, ["modelValue", "onUpdate:modelValue"]),
-                (_ctx.formDialog.data.wallet)
-                  ? (_openBlock(), _createElementBlock(_Fragment, { key: 0 }, [
-                      _createVNode(_component_q_select, {
-                        filled: "",
-                        dense: "",
-                        "emit-value": "",
-                        "map-options": "",
-                        modelValue: _ctx.formDialog.data.destination,
-                        "onUpdate:modelValue": $event => ((_ctx.formDialog.data.destination) = $event),
-                        options: _ctx.recipients,
-                        label: "Receiving wallet *"
-                      }, null, 8 /* PROPS */, ["modelValue", "onUpdate:modelValue", "options"]),
-                      _cache[19] || (_cache[19] = _createElementVNode("p", { class: "text-caption" }, " For safety this build forwards only to a different wallet you own. The selected wallet must receive the LNURL invoice. ", -1 /* CACHED */))
-                    ], 64 /* STABLE_FRAGMENT */))
-                  : _createCommentVNode("v-if", true),
-                _createElementVNode("div", _hoisted_9, [
-                  (_ctx.formDialog.data.id)
-                    ? (_openBlock(), _createBlock(_component_q_btn, {
-                        key: 0,
-                        disable: !_ctx.valid,
-                        loading: _ctx.saving,
-                        unelevated: "",
-                        color: "primary",
-                        type: "submit"
-                      }, {
-                        default: _withCtx(() => [...(_cache[20] || (_cache[20] = [
-                          _createTextVNode("Update pay link", -1 /* CACHED */)
-                        ]))]),
-                        _: 1 /* STABLE */
-                      }, 8 /* PROPS */, ["disable", "loading"]))
-                    : (_openBlock(), _createBlock(_component_q_btn, {
-                        key: 1,
-                        unelevated: "",
-                        color: "primary",
-                        disable: !_ctx.valid,
-                        loading: _ctx.saving,
-                        type: "submit"
-                      }, {
-                        default: _withCtx(() => [...(_cache[21] || (_cache[21] = [
-                          _createTextVNode("Create pay link", -1 /* CACHED */)
-                        ]))]),
-                        _: 1 /* STABLE */
-                      }, 8 /* PROPS */, ["disable", "loading"])),
-                  _withDirectives((_openBlock(), _createBlock(_component_q_btn, {
-                    flat: "",
-                    color: "grey",
-                    class: "q-ml-auto"
-                  }, {
-                    default: _withCtx(() => [...(_cache[22] || (_cache[22] = [
-                      _createTextVNode("Cancel", -1 /* CACHED */)
-                    ]))]),
-                    _: 1 /* STABLE */
-                  })), [
-                    [_directive_close_popup]
-                  ])
+            _createElementVNode("div", _hoisted_9, [
+              _createVNode(_component_q_select, {
+                filled: "",
+                dense: "",
+                "map-options": "",
+                "emit-value": "",
+                disable: !!_ctx.formDialog.data.id,
+                modelValue: _ctx.formDialog.data.wallet,
+                "onUpdate:modelValue": $event => ((_ctx.formDialog.data.wallet) = $event),
+                options: _ctx.wallets,
+                label: "Wallet *"
+              }, null, 8 /* PROPS */, ["disable", "modelValue", "onUpdate:modelValue", "options"]),
+              _createVNode(_component_q_input, {
+                filled: "",
+                dense: "",
+                modelValue: _ctx.formDialog.data.description,
+                "onUpdate:modelValue": $event => ((_ctx.formDialog.data.description) = $event),
+                modelModifiers: { trim: true },
+                type: "text",
+                label: "Description *",
+                maxlength: "512"
+              }, null, 8 /* PROPS */, ["modelValue", "onUpdate:modelValue"]),
+              _createVNode(_component_q_input, {
+                filled: "",
+                dense: "",
+                modelValue: _ctx.formDialog.data.payoraddress,
+                "onUpdate:modelValue": $event => ((_ctx.formDialog.data.payoraddress) = $event),
+                modelModifiers: { trim: true },
+                type: "text",
+                label: "LNURLPay or LNAdress *",
+                maxlength: "2048"
+              }, null, 8 /* PROPS */, ["modelValue", "onUpdate:modelValue"]),
+              (_ctx.formDialog.data.wallet)
+                ? (_openBlock(), _createElementBlock(_Fragment, { key: 0 }, [
+                    _createVNode(_component_q_select, {
+                      filled: "",
+                      dense: "",
+                      "emit-value": "",
+                      "map-options": "",
+                      modelValue: _ctx.formDialog.data.destination,
+                      "onUpdate:modelValue": $event => ((_ctx.formDialog.data.destination) = $event),
+                      options: _ctx.recipients,
+                      label: "Receiving wallet *"
+                    }, null, 8 /* PROPS */, ["modelValue", "onUpdate:modelValue", "options"]),
+                    _cache[19] || (_cache[19] = _createElementVNode("p", { class: "text-caption" }, " For safety this build forwards only to a different wallet you own. The selected wallet must receive the LNURL invoice. ", -1 /* CACHED */))
+                  ], 64 /* STABLE_FRAGMENT */))
+                : _createCommentVNode("v-if", true),
+              _createElementVNode("div", _hoisted_10, [
+                (_ctx.formDialog.data.id)
+                  ? (_openBlock(), _createBlock(_component_q_btn, {
+                      key: 0,
+                      disable: !_ctx.valid,
+                      loading: _ctx.saving,
+                      unelevated: "",
+                      color: "primary",
+                      type: "button",
+                      onClick: _ctx.sendFormData
+                    }, {
+                      default: _withCtx(() => [...(_cache[20] || (_cache[20] = [
+                        _createTextVNode("Update pay link", -1 /* CACHED */)
+                      ]))]),
+                      _: 1 /* STABLE */
+                    }, 8 /* PROPS */, ["disable", "loading", "onClick"]))
+                  : (_openBlock(), _createBlock(_component_q_btn, {
+                      key: 1,
+                      unelevated: "",
+                      color: "primary",
+                      disable: !_ctx.valid,
+                      loading: _ctx.saving,
+                      type: "button",
+                      onClick: _ctx.sendFormData
+                    }, {
+                      default: _withCtx(() => [...(_cache[21] || (_cache[21] = [
+                        _createTextVNode("Create pay link", -1 /* CACHED */)
+                      ]))]),
+                      _: 1 /* STABLE */
+                    }, 8 /* PROPS */, ["disable", "loading", "onClick"])),
+                _withDirectives((_openBlock(), _createBlock(_component_q_btn, {
+                  flat: "",
+                  color: "grey",
+                  class: "q-ml-auto"
+                }, {
+                  default: _withCtx(() => [...(_cache[22] || (_cache[22] = [
+                    _createTextVNode("Cancel", -1 /* CACHED */)
+                  ]))]),
+                  _: 1 /* STABLE */
+                })), [
+                  [_directive_close_popup]
                 ])
-              ]),
-              _: 1 /* STABLE */
-            }, 8 /* PROPS */, ["onSubmit"])
+              ])
+            ])
           ]),
           _: 1 /* STABLE */
         })

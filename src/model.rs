@@ -186,11 +186,12 @@ fn destination_valid(value: &str) -> bool {
                 .bytes()
                 .all(|b| b"qpzry9x8gf2tvdw0s3jn54khce6mua7l".contains(&b));
     }
-    if let Some(url) = text.strip_prefix("lnurlp://") {
-        return !url.contains(['@', '#'])
-            && url
-                .split_once('/')
-                .is_some_and(|(host, path)| !path.is_empty() && hostname(host));
+    if let Some((scheme, url)) = text.split_once("://") {
+        let host = url.split(['/', '?']).next().unwrap_or("");
+        return (matches!(scheme, "lnurlp" | "https")
+            || scheme == "http" && host.ends_with(".onion"))
+            && !url.contains(['@', '#', '\\'])
+            && hostname(host);
     }
     let Some((name, domain)) = text.split_once('@') else {
         return false;

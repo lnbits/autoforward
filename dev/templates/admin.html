@@ -2,7 +2,11 @@
   <div class="col-12 col-md-7 q-gutter-y-md">
     <q-card>
       <q-card-section>
-        <q-btn unelevated color="primary" @click="formDialog.show = true"
+        <q-btn
+          :disable="loading"
+          unelevated
+          color="primary"
+          @click="formDialog.show = true"
           >New scrub link</q-btn
         >
       </q-card-section>
@@ -185,7 +189,7 @@
 
   <q-dialog v-model="formDialog.show" @hide="closeFormDialog">
     <q-card class="q-pa-lg q-pt-xl lnbits__dialog-card">
-      <q-form @submit="sendFormData" class="q-gutter-md">
+      <div class="q-gutter-md">
         <q-select
           filled
           dense
@@ -236,7 +240,8 @@
             :loading="saving"
             unelevated
             color="primary"
-            type="submit"
+            type="button"
+            @click="sendFormData"
             >Update pay link</q-btn
           >
           <q-btn
@@ -245,14 +250,15 @@
             color="primary"
             :disable="!valid"
             :loading="saving"
-            type="submit"
+            type="button"
+            @click="sendFormData"
             >Create pay link</q-btn
           >
           <q-btn v-close-popup flat color="grey" class="q-ml-auto"
             >Cancel</q-btn
           >
         </div>
-      </q-form>
+      </div>
     </q-card>
   </q-dialog>
 </div>

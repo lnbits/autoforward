@@ -20,6 +20,8 @@ fn accepts_lnurl_and_address_forms() {
         "receive@example.org",
         "lightning:receive@example.org",
         "lnurlp://receiving.example.org/callback",
+        "https://receiving.example.org/pay",
+        "http://example.onion/pay",
         "LNURL1DP68GURN8GHJ7MRWW4EXCTN0W36X2UM50P6X2UQ",
     ] {
         let mut link = sample();
