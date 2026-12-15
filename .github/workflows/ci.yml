@@ -1,0 +1,74 @@
+name: CI
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      RUSTUP_TOOLCHAIN: 1.96.1
+      LNBITS_CORE_PATH: ${{ github.workspace }}/.ci/core
+      LNBITS_REGISTRY_PATH: ${{ github.workspace }}/.ci/registry
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          repository: lnbits/lnbits
+          ref: e3a66e8035a8708cae1614312dadfe57cd26d21e
+          path: .ci/core
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          repository: lnbits/lnbits-extensions-wasm
+          ref: f8fc89e69dd1ee6c6a90f42f33405ddf7cf25687
+          path: .ci/registry
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - run: rustup toolchain install 1.96.1 --profile minimal --component rustfmt,clippy --target wasm32-wasip2
+      - run: npm ci --ignore-scripts
+      - run: make check
+      - uses: astral-sh/setup-uv@v10.4.0
+        with:
+          python-version: '3.12'
+          working-directory: .ci/core
+      - working-directory: .ci/core
+        run: |
+          uv sync --locked
+          npm ci
+          npx playwright install --with-deps chromium
+      - run: make test-integration PYTHON="$LNBITS_CORE_PATH/.venv/bin/python"
+      - run: cd dist && sha256sum -c SHA256SUMS
+      - uses: actions/upload-artifact@v7
+        with:
+          name: verified
+          path: |
+            dist/*.zip
+            dist/SHA256SUMS
+            RELEASE.md
+          if-no-files-found: error
+  release:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: verified
+      - run: |
+          (cd dist && sha256sum -c SHA256SUMS)
+          gh release create "$GITHUB_REF_NAME" dist/*.zip dist/SHA256SUMS --repo "$GITHUB_REPOSITORY" --verify-tag --notes-file RELEASE.md
+        env:
+          GH_TOKEN: ${{ github.token }}

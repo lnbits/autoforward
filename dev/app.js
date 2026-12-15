@@ -58,7 +58,7 @@ const admin = {
       history: [],
       loading: true,
       saving: false,
-      payLinksTable: {pagination: {rowsPerPage: 10}},
+      payLinksTable: {pagination: {rowsPerPage: 5}},
       formDialog: {show: false, data: {}}
     }
   },
@@ -168,10 +168,10 @@ const admin = {
   }
 }
 async function start() {
-  await followTheme()
   const app = Vue.createApp(admin)
   app.use(Quasar, {plugins: {Notify: Quasar.Notify, Dialog: Quasar.Dialog}})
   app.config.errorHandler = error
+  await followTheme()
   app.mount('#autoforward')
 }
 start().catch(e => {

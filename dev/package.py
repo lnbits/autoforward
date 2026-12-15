@@ -24,6 +24,15 @@ files = [
     Path(config["wasm"]["module"]),
     Path(config["wasm"]["wit"]),
 ]
+component = Path(config["wasm"]["module"]).read_bytes()
+for root in (
+    Path.home(),
+    Path.cwd(),
+    Path(os.getenv("CARGO_HOME", Path.home() / ".cargo")),
+):
+    ident = str(root.resolve())
+    if len(ident) > 1 and ident.encode() in component:
+        raise ValueError("Local path embedded in component")
 if config.get("openapi"):
     files.append(Path(config["openapi"]))
 for folder, suffixes in {
