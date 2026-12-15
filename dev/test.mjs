@@ -119,6 +119,8 @@ try {
         const populate = async () => {
           await ui.locator('.q-select').first().click()
           await ui.getByText(merchant.name, {exact: true}).click()
+          // Both menus list Receiver until the source wallet popup leaves the DOM.
+          await ui.locator('.q-menu').waitFor({state: 'detached'})
           await ui.locator('input[type="text"]').nth(0).fill(params.description)
           await ui
             .locator('input[type="text"]')
