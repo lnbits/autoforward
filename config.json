@@ -45,7 +45,7 @@
         "sync": true
       },
       {
-        "name": "link",
+        "name": "get-link",
         "visibility": "authenticated",
         "sync": true
       },
@@ -111,7 +111,7 @@
     {
       "method": "GET",
       "path": "/links/{link_id}",
-      "export": "link",
+      "export": "get-link",
       "auth": "user",
       "response_mode": "http",
       "path_params": {

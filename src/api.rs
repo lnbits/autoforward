@@ -29,7 +29,7 @@ pub fn activity(input: Value) -> Result {
     )?;
     Ok(Value::Array(rows.iter().map(Transfer::view).collect()))
 }
-pub fn link(input: Value) -> Result {
+pub fn get_link(input: Value) -> Result {
     let link: Link = host::get("links", key(&input)?)?;
     Ok(link.view())
 }

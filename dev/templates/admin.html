@@ -1,0 +1,258 @@
+<div class="row q-col-gutter-md">
+  <div class="col-12 col-md-7 q-gutter-y-md">
+    <q-card>
+      <q-card-section>
+        <q-btn unelevated color="primary" @click="formDialog.show = true"
+          >New scrub link</q-btn
+        >
+      </q-card-section>
+    </q-card>
+
+    <q-card>
+      <q-card-section>
+        <div class="row items-center no-wrap q-mb-md">
+          <div class="col">
+            <h5 class="text-subtitle1 q-my-none">Scrub links</h5>
+          </div>
+        </div>
+        <q-table
+          dense
+          flat
+          :rows="payLinks"
+          row-key="id"
+          :loading="loading"
+          v-model:pagination="payLinksTable.pagination"
+        >
+          <template v-slot:header="props">
+            <q-tr :props="props" style="text-align: left">
+              <q-th>Wallet</q-th>
+              <q-th>Description</q-th>
+              <q-th>LNURLPay/Address</q-th>
+              <q-th auto-width></q-th>
+            </q-tr>
+          </template>
+          <template v-slot:body="props">
+            <q-tr :props="props">
+              <q-td v-text="props.row.wallet"></q-td>
+              <q-td v-text="props.row.description"></q-td>
+              <q-td v-text="props.row.payoraddress"></q-td>
+              <q-td auto-width>
+                <q-btn
+                  flat
+                  dense
+                  size="xs"
+                  @click="openUpdateDialog(props.row.id)"
+                  icon="edit"
+                  color="light-blue"
+                ></q-btn>
+                <q-btn
+                  flat
+                  dense
+                  size="xs"
+                  @click="deleteScrubLink(props.row.id)"
+                  icon="cancel"
+                  color="pink"
+                ></q-btn>
+              </q-td>
+            </q-tr>
+          </template>
+        </q-table>
+      </q-card-section>
+    </q-card>
+  </div>
+
+  <div class="col-12 col-md-5 q-gutter-y-md">
+    <q-card>
+      <q-card-section>
+        <h6 class="text-subtitle1 q-my-none">{{siteTitle}} Scrub extension</h6>
+        <p>
+          Automatically forward funds (Scrub) that get paid to the LNbits
+          wallet, to an LNURLpay or Lightning Address.
+          <br />
+          More info in Scrub's
+          <a
+            class="text-secondary"
+            href="https://github.com/lnbits/scrub/blob/main/README.md#scrub"
+            @click.prevent="openLink"
+            >readme</a
+          >.
+        </p>
+        <p style="font-size: 90%">
+          <strong>Important: </strong>wallet will need a float to account for
+          any fees, before being able to push a payment
+        </p>
+      </q-card-section>
+      <q-card-section class="q-pa-none">
+        <q-separator></q-separator>
+        <q-list>
+          <q-expansion-item
+            group="extras"
+            icon="swap_vertical_circle"
+            label="API info"
+            :content-inset-level="0.5"
+          >
+            <q-expansion-item
+              group="api"
+              dense
+              expand-separator
+              v-for="doc in apiDocs"
+              :key="doc.title"
+              :label="doc.title"
+            >
+              <q-card
+                ><q-card-section>
+                  <code
+                    ><span class="text-blue">{{doc.method}}</span>
+                    {{doc.url}}</code
+                  >
+                  <h5 class="text-caption q-mt-sm q-mb-none">Headers</h5>
+                  <code>Authorization: Bearer &lt;token&gt;</code>
+                  <template v-if="doc.payload"
+                    ><h5 class="text-caption q-mt-sm q-mb-none">
+                      Body (application/json)
+                    </h5>
+                    <code>{{doc.payload}}</code></template
+                  >
+                  <h5 class="text-caption q-mt-sm q-mb-none">
+                    Returns {{doc.status}} (application/json)
+                  </h5>
+                  <code>{{doc.response}}</code>
+                  <h5 class="text-caption q-mt-sm q-mb-none">Curl example</h5>
+                  <code>{{doc.example}}</code>
+                </q-card-section></q-card
+              >
+            </q-expansion-item>
+          </q-expansion-item>
+          <q-separator></q-separator>
+          <q-expansion-item group="extras" icon="info" label="Powered by LNURL">
+            <q-card>
+              <q-card-section>
+                <p>
+                  <b>Use LNURL over HTTPS or Tor.</b><br />
+                  LNURL is a range of lightning-network standards that allow us
+                  to use lightning-network differently. An LNURL-pay is a link
+                  that wallets use to fetch an invoice from a server on-demand.
+                  The link or QR code is fixed, but each time it is read by a
+                  compatible wallet a new QR code is issued by the service. It
+                  can be used to activate machines without them having to
+                  maintain an electronic screen to generate and show invoices
+                  locally, or to sell any predefined good or service
+                  automatically.
+                </p>
+                <p>
+                  Exploring LNURL and finding use cases, is really helping
+                  inform lightning protocol development, rather than the
+                  protocol dictating how lightning-network should be engaged
+                  with.
+                </p>
+                <small
+                  >Check
+                  <a
+                    class="text-secondary"
+                    href="https://github.com/fiatjaf/awesome-lnurl"
+                    @click.prevent="openLink"
+                    >Awesome LNURL</a
+                  >
+                  for further information.</small
+                >
+              </q-card-section>
+            </q-card>
+          </q-expansion-item>
+
+          <q-separator />
+          <q-expansion-item
+            group="extras"
+            icon="history"
+            label="Transfers"
+            @before-show="loadHistory"
+          >
+            <q-list v-if="history.length"
+              ><q-item v-for="(row,n) in history" :key="n">
+                <q-item-section
+                  ><q-item-label>{{row.sats}} sats · {{row.state}}</q-item-label
+                  ><q-item-label caption
+                    >{{row.wallet}}</q-item-label
+                  ></q-item-section
+                >
+              </q-item></q-list
+            >
+            <q-item v-else>No transfers yet</q-item>
+          </q-expansion-item></q-list
+        >
+      </q-card-section>
+    </q-card>
+  </div>
+
+  <q-dialog v-model="formDialog.show" @hide="closeFormDialog">
+    <q-card class="q-pa-lg q-pt-xl lnbits__dialog-card">
+      <q-form @submit="sendFormData" class="q-gutter-md">
+        <q-select
+          filled
+          dense
+          map-options
+          emit-value
+          :disable="!!formDialog.data.id"
+          v-model="formDialog.data.wallet"
+          :options="wallets"
+          label="Wallet *"
+        >
+        </q-select>
+        <q-input
+          filled
+          dense
+          v-model.trim="formDialog.data.description"
+          type="text"
+          label="Description *"
+          maxlength="512"
+        ></q-input>
+
+        <q-input
+          filled
+          dense
+          v-model.trim="formDialog.data.payoraddress"
+          type="text"
+          label="LNURLPay or LNAdress *"
+          maxlength="2048"
+        ></q-input>
+        <template v-if="formDialog.data.wallet">
+          <q-select
+            filled
+            dense
+            emit-value
+            map-options
+            v-model="formDialog.data.destination"
+            :options="recipients"
+            label="Receiving wallet *"
+          />
+          <p class="text-caption">
+            For safety this build forwards only to a different wallet you own.
+            The selected wallet must receive the LNURL invoice.
+          </p>
+        </template>
+        <div class="row q-mt-lg">
+          <q-btn
+            v-if="formDialog.data.id"
+            :disable="!valid"
+            :loading="saving"
+            unelevated
+            color="primary"
+            type="submit"
+            >Update pay link</q-btn
+          >
+          <q-btn
+            v-else
+            unelevated
+            color="primary"
+            :disable="!valid"
+            :loading="saving"
+            type="submit"
+            >Create pay link</q-btn
+          >
+          <q-btn v-close-popup flat color="grey" class="q-ml-auto"
+            >Cancel</q-btn
+          >
+        </div>
+      </q-form>
+    </q-card>
+  </q-dialog>
+</div>

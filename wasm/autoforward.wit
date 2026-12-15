@@ -91,7 +91,7 @@ world autoforward {
   export list-wallets: func(input: string) -> string;
   export links: func(input: string) -> string;
   export create-link: func(input: string) -> string;
-  export link: func(input: string) -> string;
+  export get-link: func(input: string) -> string;
   export update-link: func(input: string) -> string;
   export delete-link: func(input: string) -> string;
   export activity: func(input: string) -> string;

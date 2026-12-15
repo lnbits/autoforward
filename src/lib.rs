@@ -31,7 +31,7 @@ macro_rules! routes {
    fn recover(input:String)->String {run(input, forward::recover,0)}
  }};
 }
-routes!(list_wallets:200, links:200, link:200, create_link:201, update_link:200, delete_link:200, activity:200);
+routes!(list_wallets:200, links:200, get_link:200, create_link:201, update_link:200, delete_link:200, activity:200);
 export!(Extension);
 #[cfg(test)]
 mod tests;

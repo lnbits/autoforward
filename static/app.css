@@ -1,0 +1,21 @@
+body {
+  background: transparent !important;
+}
+#autoforward {
+  padding: 24px;
+}
+.lnbits__dialog-card {
+  overflow-wrap: anywhere;
+}
+.body--light #autoforward .q-card {
+  background-color: rgba(255, 255, 255, 0.96) !important;
+}
+@media (max-width: 599px) {
+  #autoforward {
+    padding: 24px 16px;
+  }
+}
+
+code {
+  overflow-wrap: anywhere;
+}
