@@ -2,7 +2,14 @@
 
 Rust WASM migration of **[LNbits Scrub by arcbtc, talvasconcelos and dni](https://github.com/lnbits/scrub/tree/aa22fcb1bb023e8476ed333798ede3d0e0676a50)**.
 
-**Local development only. External forwarding is blocked.** The pinned host cannot safely distinguish a new external invoice from a self-payment. The working flow uses a second owned Lightning wallet to confirm a matching pending invoice. Keep this build on isolated FakeWallet instances. Do not publish, register, or use real funds.
+**Unreleased development build.** Use only an isolated FakeWallet instance with synthetic payments. No release or registry entry is available.
+
+## Missing features
+
+- **Forwarding to arbitrary Lightning addresses and LNURL-pay destinations is disabled.** The pinned host cannot reliably rule out self-payment. A missing invoice lookup stops execution, and a successful lookup omits payment direction. Allowing external payments in the wallet grant does not resolve either issue.
+- **Uncertain payments may need manual review.** Auto Forward can recover a known internal payment after a lost reply. If it cannot confirm the outcome, the receipt stays reserved. Check **Transfers** and the source wallet history before taking further action.
+
+To try the tested flow, select two distinct Lightning wallets you own on the same instance. Use a test Lightning address or LNURL-pay endpoint that issues invoices in the second wallet. Keep the grant set to own wallets only. The scheduler checks the pending invoice there before spending. The [integration test](dev/host.py) supplies this setup and exercises self-payment rejection, replay and loop prevention.
 
 Requires [LNbits dev e3a66e8035a8708cae1614312dadfe57cd26d21e](https://github.com/lnbits/lnbits/commit/e3a66e8035a8708cae1614312dadfe57cd26d21e). The checkout reports 1.7.1, but released 1.7.1 lacks storage transactions and payment refresh. Fresh installations only. Existing Python records stay separate.
 
@@ -52,7 +59,7 @@ All methods use LNbits account authentication through the parent bridge or an ac
 
 ### Visual comparison
 
-Playwright compares the original table and new link dialog on 1440 × 960 and 390 × 844 screens in both themes. The original renders five rows per page despite a script default of ten. This build follows the rendered result. The host frame bounds the dialog and leaves the parent controls accessible. Transfers adds an expandable status panel. Selecting the source wallet reveals a second wallet selector and an explanation of the local-only restriction. Wallet grant confirmations use the LNbits parent dialogs.
+Playwright compares the original table and new link dialog on 1440 × 960 and 390 × 844 screens in both themes. The original renders five rows per page despite a script default of ten. This build follows the rendered result. The host frame bounds the dialog and leaves the parent controls accessible. Transfers adds an expandable status panel. Selecting the source wallet reveals a second wallet selector and an explanation of the same-account restriction. Wallet grant confirmations use the LNbits parent dialogs.
 
 ### Host limitation
 
@@ -83,6 +90,6 @@ make test-integration PYTHON="$LNBITS_CORE_PATH/.venv/bin/python"
 - `make check` runs formatting, native and WASM Clippy with warnings denied and the locked Rust tests for wallet ownership, destination syntax, rounding, event direction, settlement and duplicate handling.
 - `make package` builds the Vue UI and WASM and checks the runtime ZIP with the registry validator. `dist/SHA256SUMS` identifies that archive.
 - `make test-integration` runs the full installer, wallet grants, FakeWallet payments, scheduled execution, failure and replay tests plus Playwright on desktop and mobile in both themes. Set `SCRUB_SOURCE` to a clean local clone containing the pinned original revision to compare both extensions. Set `SCRUB_TEST_PORT` to override port 18116.
-- Release only after external forwarding and direction checks work on a supported host. Recheck all tests and screenshots, publish main, verify Actions, then tag the verified main commit `v0.1.0`. The tag workflow should pass its verified ZIP and checksum file to the release job. Compare both unauthenticated public downloads with that artifact. Hold registry inclusion until compatibility is verified against a released revision.
+- Release only after external forwarding and direction checks work on a supported host. Recheck all tests and screenshots, verify Actions on main, then tag the verified commit `v0.1.0`. The tag workflow should pass its verified ZIP and checksum file to the release job. Compare both unauthenticated public downloads with that artifact. Hold registry inclusion until compatibility is verified against a released revision.
 
 The Scrub license and contributor credits are retained. The WASM bridge and development tooling follow LNbits DNS Shop, Nostr Tipbot and Sat Pool. See `THIRD_PARTY_LICENSE`.
