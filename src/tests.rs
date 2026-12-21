@@ -141,3 +141,28 @@ fn receipt_replay_and_unknown_outcomes() {
     assert!(!t.active);
     assert_eq!(t.result(&hash, 2000, "failed", false, false), Stage::Sent);
 }
+
+#[test]
+fn external_spending_is_explicit() {
+    let mut link = sample();
+    link.destination = EXTERNAL.into();
+    link.validate(&wallets()[..1], None).unwrap();
+    for invalid in ["", "other-owner", "EXTERNAL", "a"] {
+        link.destination = invalid.into();
+        assert!(link.validate(&wallets(), None).is_err());
+    }
+}
+
+#[test]
+fn nested_forwarding_markers_are_never_queued() {
+    let hash = "b".repeat(64);
+    let mut event = json!({"walletId":"a","paymentHash":hash,"amount":2000,"status":"success","pending":false,
+       "payment":{"wallet_id":"a","payment_hash":hash,"amount":2000,"status":"success"}});
+    assert!(incoming(&event).is_some());
+    for tag in ["autoforward", "scrubbed", "scrub"] {
+        event["payment"]["extra"] = json!({"tag":tag});
+        assert!(incoming(&event).is_none());
+        event["payment"]["extra"] = json!({"extension":tag});
+        assert!(incoming(&event).is_none());
+    }
+}

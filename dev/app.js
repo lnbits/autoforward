@@ -18,7 +18,7 @@ const apiDocs = [
         wallet: '<wallet>',
         description: 'Example',
         payoraddress: 'user@example.org',
-        destination: '<receiving wallet>'
+        destination: 'external'
       })
     : ''
   const example =
@@ -64,7 +64,10 @@ const admin = {
   },
   computed: {
     recipients() {
-      return this.wallets.filter(w => w.value !== this.formDialog.data.wallet)
+      return [
+        ...this.wallets.filter(w => w.value !== this.formDialog.data.wallet),
+        {label: 'External payments allowed', value: 'external'}
+      ]
     },
     valid() {
       const d = this.formDialog.data
@@ -135,7 +138,9 @@ const admin = {
               grant: {
                 ...grant,
                 maxAmount: 1000,
-                destinationPolicy: 'own_wallets_only'
+                destinationPolicy: form.destination === 'external'
+                  ? 'external_allowed'
+                  : 'own_wallets_only'
               }
             }
           ]

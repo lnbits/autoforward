@@ -226,11 +226,16 @@
             map-options
             v-model="formDialog.data.destination"
             :options="recipients"
-            label="Receiving wallet *"
+            label="Destination policy *"
           />
-          <p class="text-caption">
-            For safety this build forwards only to a different wallet you own.
-            The selected wallet must receive the LNURL invoice.
+          <p v-if="formDialog.data.destination === 'external'" class="text-caption text-warning" role="alert">
+            This address can receive money outside your account. Verify the
+            destination and set a per-payment limit. Do not route funds back
+            through other forwarding services or LNbits instances.
+          </p>
+          <p v-else class="text-caption">
+            Choose a wallet to require its invoice, or allow the address to
+            receive external payments.
           </p>
         </template>
         <div class="row q-mt-lg">

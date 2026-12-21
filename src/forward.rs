@@ -9,7 +9,7 @@ pub fn record_payment(input: Value) -> Result {
     let Some((wallet, hash, amount)) = model::incoming(&input) else {
         return Ok(json!({"queued":false}));
     };
-    // Only the trusted watch event supplies direction. The refresh API loses the sign.
+    // Only trust the signed amount on a wallet-watch event.
     let bolt11 = input["bolt11"].as_str().ok_or("Missing payment request.")?;
     if invoice_hash(bolt11, amount, false)?.as_str() != hash {
         return Err("Invoice does not match the payment.");
@@ -44,12 +44,23 @@ pub fn recover(_: Value) -> Result {
 fn forward(t: &mut Transfer) -> Result<()> {
     // Move past this row if a host failure aborts the invocation. No payment is
     // possible before the outgoing hash and the attempting state are committed.
-    mark(t, Stage::Unavailable)?;
+    let claimed = host::transaction(|tx| {
+        let current: Transfer = host::get_in("transfers", &t.id, Some(tx))?;
+        if current.state != Stage::Queued || !current.active {
+            return Ok(false);
+        }
+        t.mark(Stage::Unavailable, host::now());
+        host::set_in("transfers", t, Some(tx))?;
+        Ok(true)
+    })?;
+    if !claimed {
+        return Ok(());
+    }
     let rules: Vec<Link> = host::page("links", json!({"wallet":t.wallet}), "id", 1, 0, None)?;
     let Some(rule) = rules.first() else {
         return mark(t, Stage::Cancelled);
     };
-    if !t.current(rule) {
+    if !t.current(rule) || rule.destination.is_empty() {
         return mark(t, Stage::Cancelled);
     }
     let wallet = wit::wallet_balance(&wit::WalletRequest {
@@ -91,34 +102,26 @@ fn forward(t: &mut Transfer) -> Result<()> {
         return mark(t, Stage::Reused);
     }
 
-    // The pinned refresh call traps on a miss. Commit a fail-closed state first.
-    // A miss must never be treated as proof that the invoice is external.
     mark(t, Stage::Unverified)?;
-    let lookup = if rule.destination.is_empty() {
-        &t.wallet
-    } else {
-        &rule.destination
-    };
-    let pending = wit::refresh_payment(&wit::RefreshPaymentRequest {
-        wallet_id: lookup.clone(),
-        checking_id: t.outgoing.clone(),
-    });
-    if lookup == &t.wallet {
-        return mark(t, Stage::SelfPayment);
-    }
-    if pending.payment_hash != t.outgoing
-        || pending.amount_msat != t.sats * 1000
-        || pending.success
-        || !pending.pending
-        || pending.status != "pending"
-        || pending.fee_msat != 0
-    {
+    // Local mode is pinned to one wallet even if the user's grant is broader.
+    // In external mode core enforces the destination policy and rejects a
+    // self-payment at dispatch, including through a shared-wallet alias.
+    if rule.destination != model::EXTERNAL && !pending_in(&rule.destination, t) {
         return Ok(());
     }
-    // Require an explicit, distinct local Lightning wallet. A watch event for this
-    // invoice may arrive before pay-invoice returns, even for another owner.
+    // Reserve BEFORE paying. The receiving wallet's watch may fire before
+    // pay-invoice returns and its incoming payment need not carry our tag.
     let accepted = host::transaction(|tx| {
+        let rules: Vec<Link> =
+            host::page("links", json!({"wallet":t.wallet}), "id", 1, 0, Some(tx))?;
+        if !rules.first().is_some_and(|r| t.current(r)) {
+            t.mark(Stage::Cancelled, host::now());
+            host::set_in("transfers", t, Some(tx))?;
+            return Ok(false);
+        }
         if reserved(&t.outgoing, tx) || host::exists_in("transfers", &t.outgoing, Some(tx)) {
+            t.mark(Stage::Reused, host::now());
+            host::set_in("transfers", t, Some(tx))?;
             return Ok(false);
         }
         let current: Transfer = host::get_in("transfers", &t.id, Some(tx))?;
@@ -135,7 +138,7 @@ fn forward(t: &mut Transfer) -> Result<()> {
         Ok(true)
     })?;
     if !accepted {
-        return mark(t, Stage::Reused);
+        return Ok(());
     }
 
     let kept = t.amount_msat - t.sats * 1000;
@@ -151,9 +154,28 @@ fn forward(t: &mut Transfer) -> Result<()> {
         wallet_id: t.wallet.clone(),
         payment_request: invoice,
         max_sat: Some(t.sats),
-        description: "Scrubbed".into(),
+        description: memo(t),
         extra,
     });
+    if !paid.ok
+        && !paid.pending
+        && !paid.success
+        && paid.checking_id.is_none()
+        && paid.payment_hash.is_none()
+        && paid.status.is_none()
+        && paid.amount_msat == 0
+        && paid.fee_msat == 0
+    {
+        match paid.error.as_deref() {
+            Some("Background payments to the same wallet are not allowed.") => {
+                return mark(t, Stage::SelfPayment);
+            }
+            Some("Background payment destination not allowed.") => {
+                return mark(t, Stage::Unavailable);
+            }
+            _ => {}
+        }
+    }
     if !paid.ok
         || paid.payment_hash.as_deref() != Some(&t.outgoing)
         || paid.amount_msat != t.sats * 1000
@@ -171,18 +193,68 @@ fn forward(t: &mut Transfer) -> Result<()> {
     mark(t, result)
 }
 
+fn memo(t: &Transfer) -> String {
+    format!("Scrubbed {}", t.outgoing)
+}
+
+// History is paged by checking ID. Bound each scan and fail closed on misses.
+fn lookup(wallet: &str, outgoing: bool, t: &Transfer) -> Option<wit::HistoryItem> {
+    let mut cursor = None;
+    for _ in 0..4 {
+        let page = wit::list_payments(&wit::HistoryRequest {
+            wallet_id: wallet.into(),
+            direction: if outgoing { "outgoing" } else { "incoming" }.into(),
+            status: (!outgoing).then(|| "pending".into()),
+            tag: outgoing.then(|| "autoforward".into()),
+            limit: 100,
+            cursor,
+        });
+        if let Some(item) = page
+            .items
+            .into_iter()
+            .find(|i| i.payment_hash == t.outgoing)
+        {
+            return Some(item);
+        }
+        cursor = Some(page.next_cursor?);
+    }
+    None
+}
+
+fn pending_in(wallet: &str, t: &Transfer) -> bool {
+    wallet != t.wallet
+        && lookup(wallet, false, t).is_some_and(|item| {
+            item.status == "pending" && item.amount_msat == (t.sats * 1000) as i64
+        })
+}
+
 fn reconcile(t: &mut Transfer) -> Result<()> {
-    // Never ask for a new quote after a spend may have started. Correlate with
-    // the host's payment receipt, or core's deterministic internal outgoing ID.
-    let checking = if t.checking.is_empty() {
-        format!("internal_{}", t.outgoing)
-    } else {
-        t.checking.clone()
-    };
+    // Never ask for a new quote after a spend may have started.
     // Leave interrupted lookups for review rather than starving the next row.
     t.active = false;
     t.checked = host::now();
     host::set("transfers", t)?;
+    if t.checking.is_empty() {
+        // A transport exception can hide the outgoing checking ID. A caller
+        // cannot establish direction using refresh_payment(hash) alone.
+        if let Some(item) = lookup(&t.wallet, true, t)
+            && item.tag.as_deref() == Some("autoforward")
+            && item.memo.as_deref() == Some(memo(t).as_str())
+            && item.amount_msat == -((t.sats * 1000) as i64)
+            && matches!(item.status.as_str(), "success" | "failed" | "pending")
+        {
+            let result = t.result(
+                &item.payment_hash,
+                item.amount_msat.unsigned_abs(),
+                &item.status,
+                item.status == "pending",
+                item.status == "success",
+            );
+            mark(t, result)?;
+        }
+        return Ok(());
+    }
+    let checking = t.checking.clone();
     let p = wit::refresh_payment(&wit::RefreshPaymentRequest {
         wallet_id: t.wallet.clone(),
         checking_id: checking.clone(),

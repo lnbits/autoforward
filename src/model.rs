@@ -2,6 +2,8 @@ use crate::Result;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+pub const EXTERNAL: &str = "external";
+
 #[derive(Serialize, Deserialize)]
 pub struct Link {
     pub id: String,
@@ -24,10 +26,10 @@ impl Link {
         if !owned(&self.wallet) || prior.is_some_and(|p| p.wallet != self.wallet) {
             return Err("Not your pay link.");
         }
-        if !self.destination.is_empty()
+        if self.destination != EXTERNAL
             && (self.wallet == self.destination || !owned(&self.destination))
         {
-            return Err("Select another owned Lightning wallet.");
+            return Err("Select a receiving wallet or opt in to external payments.");
         }
         if self.description.is_empty()
             || self.description.len() > 512
@@ -125,7 +127,15 @@ pub fn incoming(v: &Value) -> Option<(&str, &str, u64)> {
     let hash = v["paymentHash"].as_str()?;
     let wallet = v["walletId"].as_str()?;
     let amount = v["amount"].as_u64()?;
-    let tags = [&v["tag"], &v["extension"], &v["extra"]["tag"]];
+    let tags = [
+        &v["tag"],
+        &v["extension"],
+        &v["extra"]["tag"],
+        &v["extra"]["extension"],
+        &v["payment"]["tag"],
+        &v["payment"]["extra"]["tag"],
+        &v["payment"]["extra"]["extension"],
+    ];
     if amount == 0
         || amount > 2_100_000_000_000_000_000
         || wallet.is_empty()
@@ -134,7 +144,7 @@ pub fn incoming(v: &Value) -> Option<(&str, &str, u64)> {
         || v["status"] != "success"
         || tags
             .iter()
-            .any(|t| matches!(t.as_str(), Some("autoforward" | "scrubbed")))
+            .any(|t| matches!(t.as_str(), Some("autoforward" | "scrubbed" | "scrub")))
         || v["payment"]["payment_hash"] != hash
         || v["payment"]["wallet_id"] != wallet
         || v["payment"]["amount"] != amount

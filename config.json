@@ -4,7 +4,7 @@
   "short_description": "Automatically forward payments to a Lightning address or LNURL-pay link.",
   "tile": "/ext-assets/autoforward/assets/icon.png",
   "version": "0.1.0",
-  "min_lnbits_version": "1.7.1",
+  "min_lnbits_version": "1.8.0-rc1",
   "extension_type": "wasm",
   "contributors": [
     {
@@ -188,8 +188,12 @@
       "description": "Receive settlement events from specifically approved wallets."
     },
     {
+      "id": "wallet.payments.read",
+      "description": "Check pending local invoices and identify outgoing transfers after interrupted payments."
+    },
+    {
       "id": "wallet.payments.refresh",
-      "description": "Check local destinations and resolve pending payments by hash."
+      "description": "Resolve pending payments by checking ID."
     },
     {
       "id": "wallet.pay_invoice_background",
@@ -208,5 +212,5 @@
       ]
     }
   ],
-  "warning": "Requires LNbits dev e3a66e8035a8708cae1614312dadfe57cd26d21e. Development only. External forwarding is blocked until wallet ownership can be checked safely."
+  "warning": "Requires LNbits dev 65ac92cb83845e841560c122f2f4f53720c8f9ae or later with background self-payment rejection. External mode can send funds outside your account. Do not configure circular forwarding through other services."
 }

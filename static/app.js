@@ -10,7 +10,16 @@ const _hoisted_6 = { class: "text-blue" }
 const _hoisted_7 = { class: "text-caption q-mt-sm q-mb-none" }
 const _hoisted_8 = ["onClick"]
 const _hoisted_9 = { class: "q-gutter-md" }
-const _hoisted_10 = { class: "row q-mt-lg" }
+const _hoisted_10 = {
+  key: 0,
+  class: "text-caption text-warning",
+  role: "alert"
+}
+const _hoisted_11 = {
+  key: 1,
+  class: "text-caption"
+}
+const _hoisted_12 = { class: "row q-mt-lg" }
 
 return function render(_ctx, _cache) {
   const _component_q_btn = _resolveComponent("q-btn")
@@ -367,12 +376,14 @@ return function render(_ctx, _cache) {
                       modelValue: _ctx.formDialog.data.destination,
                       "onUpdate:modelValue": $event => ((_ctx.formDialog.data.destination) = $event),
                       options: _ctx.recipients,
-                      label: "Receiving wallet *"
+                      label: "Destination policy *"
                     }, null, 8 /* PROPS */, ["modelValue", "onUpdate:modelValue", "options"]),
-                    _cache[19] || (_cache[19] = _createElementVNode("p", { class: "text-caption" }, " For safety this build forwards only to a different wallet you own. The selected wallet must receive the LNURL invoice. ", -1 /* CACHED */))
+                    (_ctx.formDialog.data.destination === 'external')
+                      ? (_openBlock(), _createElementBlock("p", _hoisted_10, " This address can receive money outside your account. Verify the destination and set a per-payment limit. Do not route funds back through other forwarding services or LNbits instances. "))
+                      : (_openBlock(), _createElementBlock("p", _hoisted_11, " Choose a wallet to require its invoice, or allow the address to receive external payments. "))
                   ], 64 /* STABLE_FRAGMENT */))
                 : _createCommentVNode("v-if", true),
-              _createElementVNode("div", _hoisted_10, [
+              _createElementVNode("div", _hoisted_12, [
                 (_ctx.formDialog.data.id)
                   ? (_openBlock(), _createBlock(_component_q_btn, {
                       key: 0,
@@ -383,7 +394,7 @@ return function render(_ctx, _cache) {
                       type: "button",
                       onClick: _ctx.sendFormData
                     }, {
-                      default: _withCtx(() => [...(_cache[20] || (_cache[20] = [
+                      default: _withCtx(() => [...(_cache[19] || (_cache[19] = [
                         _createTextVNode("Update pay link", -1 /* CACHED */)
                       ]))]),
                       _: 1 /* STABLE */
@@ -397,7 +408,7 @@ return function render(_ctx, _cache) {
                       type: "button",
                       onClick: _ctx.sendFormData
                     }, {
-                      default: _withCtx(() => [...(_cache[21] || (_cache[21] = [
+                      default: _withCtx(() => [...(_cache[20] || (_cache[20] = [
                         _createTextVNode("Create pay link", -1 /* CACHED */)
                       ]))]),
                       _: 1 /* STABLE */
@@ -407,7 +418,7 @@ return function render(_ctx, _cache) {
                   color: "grey",
                   class: "q-ml-auto"
                 }, {
-                  default: _withCtx(() => [...(_cache[22] || (_cache[22] = [
+                  default: _withCtx(() => [...(_cache[21] || (_cache[21] = [
                     _createTextVNode("Cancel", -1 /* CACHED */)
                   ]))]),
                   _: 1 /* STABLE */
@@ -445,7 +456,7 @@ const apiDocs = [
         wallet: '<wallet>',
         description: 'Example',
         payoraddress: 'user@example.org',
-        destination: '<receiving wallet>'
+        destination: 'external'
       })
     : ''
   const example =
@@ -491,7 +502,10 @@ const admin = {
   },
   computed: {
     recipients() {
-      return this.wallets.filter(w => w.value !== this.formDialog.data.wallet)
+      return [
+        ...this.wallets.filter(w => w.value !== this.formDialog.data.wallet),
+        {label: 'External payments allowed', value: 'external'}
+      ]
     },
     valid() {
       const d = this.formDialog.data
@@ -562,7 +576,9 @@ const admin = {
               grant: {
                 ...grant,
                 maxAmount: 1000,
-                destinationPolicy: 'own_wallets_only'
+                destinationPolicy: form.destination === 'external'
+                  ? 'external_allowed'
+                  : 'own_wallets_only'
               }
             }
           ]

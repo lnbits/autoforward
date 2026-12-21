@@ -20,6 +20,14 @@ interface host {
     wallet-id: string, lnurl: string, amount: f64, currency: string, comment: option<string>,
     description: string, max-sat: option<u64>, extra: list<tuple<string, string>>, fetch-only: bool
   }
+  record history-request {
+    wallet-id: string, direction: string, tag: option<string>, status: option<string>, limit: u32, cursor: option<string>
+  }
+  record history-item {
+    payment-hash: string, amount-msat: s64, memo: option<string>, tag: option<string>, status: string
+  }
+  record history-response { items: list<history-item>, next-cursor: option<string> }
+  list-payments: func(request: history-request) -> history-response;
   record refresh-payment-request { wallet-id: string, checking-id: string }
   record refresh-payment-response { checking-id: string, payment-hash: string, status: string, amount-msat: u64, fee-msat: u64, pending: bool, success: bool }
   refresh-payment: func(request: refresh-payment-request) -> refresh-payment-response;
