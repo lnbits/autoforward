@@ -2,7 +2,7 @@
 
 Rust WASM migration of **[LNbits Scrub by arcbtc, talvasconcelos and dni](https://github.com/lnbits/scrub/tree/aa22fcb1bb023e8476ed333798ede3d0e0676a50)**.
 
-**Unreleased development build.** Use only an isolated FakeWallet instance with synthetic payments. No release or registry entry is available.
+**Development prerelease v0.1.0.** Use only an isolated FakeWallet instance with synthetic payments.
 
 ## Choose a destination
 
@@ -88,6 +88,6 @@ make test-integration PYTHON="$LNBITS_CORE_PATH/.venv/bin/python"
 - `make check` runs formatting, native and WASM Clippy with warnings denied, locked Rust tests for wallet ownership, destination syntax, rounding, event direction, settlement and duplicate handling, and Node tests for the spending prompts.
 - `make package` builds the Vue UI and WASM and checks the runtime ZIP with the registry validator. `dist/SHA256SUMS` identifies that archive.
 - `make test-integration` runs the full installer, wallet grants, FakeWallet payments, scheduled execution, failure and replay tests plus Playwright on desktop and mobile in both themes. Set `SCRUB_SOURCE` to a clean local clone containing the pinned original revision to compare both extensions. Set `SCRUB_TEST_PORT` to override port 18116.
-- Release only after external forwarding and direction checks work on a supported host. Recheck all tests and screenshots, verify Actions on main, then tag the verified commit `v0.1.0`. The tag workflow should pass its verified ZIP and checksum file to the release job. Compare both unauthenticated public downloads with that artifact. Hold registry inclusion until compatibility is verified against a released revision.
+- Release only after external forwarding and direction checks work on a supported host. Recheck all tests and screenshots, verify Actions on main, then tag the verified commit `v0.1.0`. The tag workflow should pass its verified ZIP and checksum file to the release job. Compare both unauthenticated public downloads with that artifact. Hold stable registry inclusion until compatibility is verified against a released revision.
 
 The Scrub license and contributor credits are retained. The WASM bridge and development tooling follow LNbits DNS Shop, Nostr Tipbot and Sat Pool. See `THIRD_PARTY_LICENSE`.
