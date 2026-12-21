@@ -68,6 +68,9 @@ fn edited_rule_never_redirects_old_funds() {
 #[test]
 fn fee_reserves_and_rounding() {
     assert_eq!(whole_sats(6300, 12000, 11000, 0., 0), 6);
+    assert_eq!(whole_sats(6300, 6400, 3900, 0., 0), 3);
+    assert_eq!(whole_sats(100000, 103000, 100500, 3., 0), 97);
+    assert_eq!(whole_sats(100000, 106000, 103500, 3., 0), 100);
     assert_eq!(whole_sats(6300, 6300, 5300, 0., 0), 5);
     assert_eq!(whole_sats(100000, 100000, 99000, 3., 0), 96);
     assert_eq!(whole_sats(100000, 100000, 99000, 3., 2), 97);

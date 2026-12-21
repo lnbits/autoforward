@@ -5,6 +5,9 @@ use crate::{
 };
 use serde_json::{Value, json};
 
+const HISTORY_PAGES: usize = 4;
+const FORWARD_CALLS: usize = 3; // balance, LNURL quote and dispatch
+
 pub fn record_payment(input: Value) -> Result {
     let Some((wallet, hash, amount)) = model::incoming(&input) else {
         return Ok(json!({"queued":false}));
@@ -30,18 +33,33 @@ pub fn record_payment(input: Value) -> Result {
 pub fn recover(_: Value) -> Result {
     let rows: Vec<Transfer> =
         host::page("transfers", json!({"active":true}), "checked", 4, 0, None)?;
-    let count = rows.len();
+    // Respect the default host wallet-call limit. A deep lookup can consume
+    // four calls. Leave later rows untouched until there is room to finish.
+    let mut remaining = 20;
+    let mut count = 0;
     for mut t in rows {
         match t.state {
-            Stage::Queued => forward(&mut t)?,
-            Stage::Attempting | Stage::Pending => reconcile(&mut t)?,
+            Stage::Queued => {
+                if remaining < HISTORY_PAGES + FORWARD_CALLS {
+                    break;
+                }
+                remaining -= FORWARD_CALLS;
+                forward(&mut t, &mut remaining)?;
+            }
+            Stage::Attempting | Stage::Pending => {
+                if remaining < HISTORY_PAGES {
+                    break;
+                }
+                reconcile(&mut t, &mut remaining)?;
+            }
             _ => return Err("Invalid pending payment state."),
         }
+        count += 1;
     }
     Ok(json!({"processed":count}))
 }
 
-fn forward(t: &mut Transfer) -> Result<()> {
+fn forward(t: &mut Transfer, remaining: &mut usize) -> Result<()> {
     // Move past this row if a host failure aborts the invocation. No payment is
     // possible before the outgoing hash and the attempting state are committed.
     let claimed = host::transaction(|tx| {
@@ -106,7 +124,7 @@ fn forward(t: &mut Transfer) -> Result<()> {
     // Local mode is pinned to one wallet even if the user's grant is broader.
     // In external mode core enforces the destination policy and rejects a
     // self-payment at dispatch, including through a shared-wallet alias.
-    if rule.destination != model::EXTERNAL && !pending_in(&rule.destination, t) {
+    if rule.destination != model::EXTERNAL && !pending_in(&rule.destination, t, remaining) {
         return Ok(());
     }
     // Reserve BEFORE paying. The receiving wallet's watch may fire before
@@ -198,9 +216,15 @@ fn memo(t: &Transfer) -> String {
 }
 
 // History is paged by checking ID. Bound each scan and fail closed on misses.
-fn lookup(wallet: &str, outgoing: bool, t: &Transfer) -> Option<wit::HistoryItem> {
+fn lookup(
+    wallet: &str,
+    outgoing: bool,
+    t: &Transfer,
+    remaining: &mut usize,
+) -> Option<wit::HistoryItem> {
     let mut cursor = None;
-    for _ in 0..4 {
+    for _ in 0..HISTORY_PAGES {
+        *remaining -= 1;
         let page = wit::list_payments(&wit::HistoryRequest {
             wallet_id: wallet.into(),
             direction: if outgoing { "outgoing" } else { "incoming" }.into(),
@@ -221,14 +245,14 @@ fn lookup(wallet: &str, outgoing: bool, t: &Transfer) -> Option<wit::HistoryItem
     None
 }
 
-fn pending_in(wallet: &str, t: &Transfer) -> bool {
+fn pending_in(wallet: &str, t: &Transfer, remaining: &mut usize) -> bool {
     wallet != t.wallet
-        && lookup(wallet, false, t).is_some_and(|item| {
+        && lookup(wallet, false, t, remaining).is_some_and(|item| {
             item.status == "pending" && item.amount_msat == (t.sats * 1000) as i64
         })
 }
 
-fn reconcile(t: &mut Transfer) -> Result<()> {
+fn reconcile(t: &mut Transfer, remaining: &mut usize) -> Result<()> {
     // Never ask for a new quote after a spend may have started.
     // Leave interrupted lookups for review rather than starving the next row.
     t.active = false;
@@ -237,7 +261,7 @@ fn reconcile(t: &mut Transfer) -> Result<()> {
     if t.checking.is_empty() {
         // A transport exception can hide the outgoing checking ID. A caller
         // cannot establish direction using refresh_payment(hash) alone.
-        if let Some(item) = lookup(&t.wallet, true, t)
+        if let Some(item) = lookup(&t.wallet, true, t, remaining)
             && item.tag.as_deref() == Some("autoforward")
             && item.memo.as_deref() == Some(memo(t).as_str())
             && item.amount_msat == -((t.sats * 1000) as i64)
@@ -255,6 +279,7 @@ fn reconcile(t: &mut Transfer) -> Result<()> {
         return Ok(());
     }
     let checking = t.checking.clone();
+    *remaining -= 1;
     let p = wit::refresh_payment(&wit::RefreshPaymentRequest {
         wallet_id: t.wallet.clone(),
         checking_id: checking.clone(),

@@ -102,16 +102,20 @@ def local_artifacts():
 async def verify_payments(api):
     from unittest.mock import patch
 
+    import bolt11
     from lnurl import encode
 
     from lnbits.core.crud.payments import get_standalone_payment
     from lnbits.core.crud.scheduler import get_scheduled_jobs_paginated
     from lnbits.core.crud.wallets import create_wallet, get_wallet
     from lnbits.core.services import lnurl, payments
+    from lnbits.core.wasm_ext.storage.crud import storage_count_rows, storage_get_row
     from lnbits.core.wasm_ext.wasm.events import dispatch_wasm_invoice_paid
     from lnbits.core.wasm_ext.wasm.scheduler import dispatch_wasm_schedule
+    from lnbits.helpers import sha256s
 
     owner = (await api.get("/api/v1/auth")).raise_for_status().json()
+    owner_id = sha256s(owner["id"])
     jobs = await get_scheduled_jobs_paginated("extension:autoforward", owner["id"])
     assert len(jobs.data) == 1 and jobs.data[0].handler == "recover"
     root = "/api/v1/ext/autoforward/"
@@ -167,6 +171,20 @@ async def verify_payments(api):
     real_pay = payments.pay_invoice
 
     async def send(**kwargs):
+        if kwargs.get("tag") == EXT:
+            # A second database connection must see both writes before dispatch.
+            digest = bolt11.decode(kwargs["payment_request"]).payment_hash
+            marker = await storage_get_row(EXT, "outbound", digest, owner_id)
+            assert marker and marker["reserved"]
+            assert (
+                await storage_count_rows(
+                    EXT,
+                    "transfers",
+                    {"outgoing": digest, "state": "attempting", "active": True},
+                    owner_id=owner_id,
+                )
+                == 1
+            )
         payment = await real_pay(**kwargs)
         if kwargs.get("tag") == EXT:
             paid.append(payment)
@@ -354,13 +372,85 @@ async def verify_payments(api):
         except TimeoutError:
             pass
         else:
-            raise AssertionError("Expected the simulated external payment response loss.")
+            raise AssertionError(
+                "Expected the simulated external payment response loss."
+            )
         assert "attempting" in await status()
         await dispatch_wasm_invoice_paid(initial)
         await run()
         await run()
         assert len(paid) == 6 and (await status()).count("sent") == 6
-        print("Verified external Lightning addresses, LNURLs, grants, recovery and replay protection.")
+        print(
+            "Verified external Lightning addresses, LNURLs, grants, recovery and replay protection."
+        )
+
+        # Component-level checks with an independent storage partition. Invoke
+        # the same receiver export with real FakeWallet settlement payloads.
+        from lnbits.core.crud.users import get_account_by_username
+        from lnbits.core.wasm_ext.wasm.events import _wasm_invoice_paid_payload
+        from lnbits.core.wasm_ext.wasm.invoke import invoke_wasm_extension_export
+
+        visitor = await get_account_by_username("visitor")
+        guest = await create_wallet(user_id=visitor.id, wallet_name="Guest")
+        reverse.update(wallet=guest.id, destination="external")
+        result = await invoke_wasm_extension_export(
+            EXT, "create-link", reverse, user=visitor
+        )
+        assert result["status"] == 201
+
+        async def deliver(payment):
+            assert payment.success and payment.wallet_id == guest.id
+            return await invoke_wasm_extension_export(
+                EXT,
+                "record-payment",
+                _wasm_invoice_paid_payload(payment),
+                owner_id=sha256s(visitor.id),
+                context="event",
+                wallet_id=guest.id,
+            )
+
+        mode = "receive"
+        target = guest.id
+        await incoming(39)
+        await run()
+        assert len(paid) == 7 and paid[-1].success
+        received = await get_standalone_payment(paid[-1].payment_hash, incoming=True)
+        assert received.tag != EXT and received.extra.get("tag") != EXT
+        assert await deliver(received) == {"queued": False}
+        control = await payments.create_invoice(
+            wallet_id=target, amount=39, memo="Control"
+        )
+        await real_pay(wallet_id=payer.id, payment_request=control.bolt11)
+        unrelated = await get_standalone_payment(control.payment_hash, incoming=True)
+        assert await deliver(unrelated) == {"queued": True}
+        assert await deliver(unrelated) == {"queued": False}
+        removed = await invoke_wasm_extension_export(
+            EXT, "delete-link", {"link_id": result["body"]["id"]}, user=visitor
+        )
+        assert removed["status"] == 200
+        print("Verified cross-owner suppression and independent receipt queuing.")
+
+        # An interrupted dispatch without a stored payment is ambiguous. A
+        # second invocation may read history, but must never spend again.
+        mode = "external"
+        initial = await incoming(40)
+        with patch.object(payments, "pay_invoice", side_effect=TimeoutError) as lost:
+            try:
+                await run()
+            except TimeoutError:
+                pass
+            else:
+                raise AssertionError("Expected an interrupted payment.")
+            await dispatch_wasm_invoice_paid(initial)
+            await run()
+            await run()
+            lost.assert_awaited_once()
+        attempt = await storage_get_row(
+            EXT, "transfers", initial.payment_hash, owner_id
+        )
+        assert attempt["state"] == "attempting" and not attempt["active"]
+        assert await storage_get_row(EXT, "outbound", attempt["outgoing"], owner_id)
+        print("Verified an unknown outcome stays reserved without a retry.")
 
 
 async def run_tests(base):

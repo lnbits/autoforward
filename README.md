@@ -21,7 +21,7 @@ Requires [LNbits dev 65ac92cb](https://github.com/lnbits/lnbits/commit/65ac92cb8
 - Create, list, edit or remove one Scrub link per owned Lightning wallet. Each link has a description and a Lightning address or LNURL-pay code. Choose the destination policy when saving the rule.
 - Confirm the separate wallet watch and background-payment prompts in LNbits. Set a per-payment cap appropriate to the wallet.
 - A successful incoming payment enters a private queue. Every minute the scheduled job processes up to four entries. Changing the rule cancels unsent work for its old destination. Deleting a rule leaves earlier payment attempts available for reconciliation.
-- Forwarding uses whole sats rounded down. With a float the wallet pays the entire whole-sat part. When the receipt accounts for all available funds, the component subtracts the wallet reserve and configured service fee. A percentage with no configured fee wallet cannot be distinguished from an active fee in the published settings. Core applies its actual policy before paying. Any remainder stays in the source wallet.
+- Forwarding uses whole sats rounded down. The payment cannot exceed either the receipt or the available balance after the wallet reserve and estimated service fee. Core applies its actual policy before paying. A configured percentage can overestimate the fee if the server has no fee wallet. Any remainder stays in the source wallet.
 - The scheduler fetches a BOLT11 invoice using the core LNURL client. Core validates the destination, URL, limits and requested amount. The component verifies the hash, expiry and amount. Owned-wallet rules require a matching pending incoming invoice before the spend. Incoming receipts are bound to their signed invoice and trusted wallet-watch event. A reserved outgoing hash suppresses forwarding loops even if the second wallet is watched.
 - Open **Transfers** to inspect status. A failed quote or permission check shows as unavailable. An unverified destination means no spend was initiated. A payment with a lost reply stays reserved until matched to a payment receipt. If reconciliation cannot establish its outcome, inspect the wallet history. The component never automatically sends a second payment for a receipt.
 
@@ -65,7 +65,9 @@ Playwright compares the original table and new link dialog on 1440 × 960 and 39
 
 The scheduler claims each receipt once, verifies that its rule has not changed and reserves the invoice hash in the same transaction that marks the transfer as attempting. No network request runs inside a storage transaction. See the [core payment policy](https://github.com/lnbits/lnbits/blob/65ac92cb83845e841560c122f2f4f53720c8f9ae/lnbits/core/wasm_ext/api/background_payments.py).
 
-A lost response with no checking ID is reconciled against outgoing payments tagged `autoforward`. History lookups stop after four pages of 100 matching rows. Missing or inconsistent evidence leaves the transfer for manual review. Check **Transfers** and the source wallet history before acting. A failed or uncertain payment never causes another automatic spend for that receipt.
+A lost response with no checking ID is reconciled against outgoing payments tagged `autoforward`. History lookups stop after four pages of 100 matching rows. Deep lookups can defer later queue entries to the next tick to respect the host limit of 20 wallet calls. Missing or inconsistent evidence leaves the transfer for manual review. Check **Transfers** and the source wallet history before acting. A failed or uncertain payment never causes another automatic spend for that receipt.
+
+On core [#4469](https://github.com/lnbits/lnbits/pull/4469) the wallet-watch event has the incoming payment hash, but a local transfer does not copy the sender's tag onto the invoice. The sender writes a Boolean reservation keyed by that hash in the same transaction as the attempt. The receiver can read that single marker even when it has a different owner. No API route exposes it. History and refresh calls are owner-scoped and provide no link to a new invoice issued by an unrelated forwarder. Keep all routes through other services and servers acyclic.
 
 ### Build and tests
 
@@ -83,7 +85,7 @@ make package PYTHON="$LNBITS_CORE_PATH/.venv/bin/python"
 make test-integration PYTHON="$LNBITS_CORE_PATH/.venv/bin/python"
 ```
 
-- `make check` runs formatting, native and WASM Clippy with warnings denied and the locked Rust tests for wallet ownership, destination syntax, rounding, event direction, settlement and duplicate handling.
+- `make check` runs formatting, native and WASM Clippy with warnings denied, locked Rust tests for wallet ownership, destination syntax, rounding, event direction, settlement and duplicate handling, and Node tests for the spending prompts.
 - `make package` builds the Vue UI and WASM and checks the runtime ZIP with the registry validator. `dist/SHA256SUMS` identifies that archive.
 - `make test-integration` runs the full installer, wallet grants, FakeWallet payments, scheduled execution, failure and replay tests plus Playwright on desktop and mobile in both themes. Set `SCRUB_SOURCE` to a clean local clone containing the pinned original revision to compare both extensions. Set `SCRUB_TEST_PORT` to override port 18116.
 - Release only after external forwarding and direction checks work on a supported host. Recheck all tests and screenshots, verify Actions on main, then tag the verified commit `v0.1.0`. The tag workflow should pass its verified ZIP and checksum file to the release job. Compare both unauthenticated public downloads with that artifact. Hold registry inclusion until compatibility is verified against a released revision.

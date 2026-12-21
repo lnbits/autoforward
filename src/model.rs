@@ -172,16 +172,13 @@ pub fn whole_sats(receipt: u64, balance: i64, withdrawable: i64, rate: f64, cap:
     {
         return 0;
     }
-    // Match the source's full-payment branch when the wallet has a float.
-    // Core enforces the final fee policy at the instant of spending.
-    if balance as u64 > receipt {
-        return receipt / 1000;
-    }
+    // A positive float may still be smaller than the fee reserve. Only use
+    // the part of it available after both the routing and service fees.
     let mut service = (receipt as f64 / 100.0 * rate) as u64;
     if cap > 0 {
         service = service.min((cap as u64).saturating_mul(1000))
     }
-    (withdrawable as u64).saturating_sub(service) / 1000
+    receipt.min((withdrawable as u64).saturating_sub(service)) / 1000
 }
 
 fn destination_valid(value: &str) -> bool {
