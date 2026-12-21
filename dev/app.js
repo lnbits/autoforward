@@ -18,7 +18,7 @@ const apiDocs = [
         wallet: '<wallet>',
         description: 'Example',
         payoraddress: 'user@example.org',
-        destination: '<receiving wallet>'
+        destination: 'external'
       })
     : ''
   const example =
@@ -64,7 +64,10 @@ const admin = {
   },
   computed: {
     recipients() {
-      return this.wallets.filter(w => w.value !== this.formDialog.data.wallet)
+      return [
+        ...this.wallets.filter(w => w.value !== this.formDialog.data.wallet),
+        {label: 'External payments allowed', value: 'external'}
+      ]
     },
     valid() {
       const d = this.formDialog.data
@@ -126,7 +129,7 @@ const admin = {
       const {id, ...form} = this.formDialog.data
       const grant = {walletId: form.wallet}
       try {
-        await request({
+        const approval = await request({
           action: 'permissions.request',
           permissions: [
             {id: 'wallet.payments.watch', grant},
@@ -135,11 +138,27 @@ const admin = {
               grant: {
                 ...grant,
                 maxAmount: 1000,
-                destinationPolicy: 'own_wallets_only'
+                destinationPolicy:
+                  form.destination === 'external'
+                    ? 'external_allowed'
+                    : 'own_wallets_only'
               }
             }
           ]
         })
+        const spending = approval.permissions?.find(
+          p => p.id === 'wallet.pay_invoice_background' && p.approved
+        )?.grant
+        if (
+          spending?.wallet_id !== form.wallet ||
+          !spending.enabled ||
+          (form.destination === 'external' &&
+            spending.destination_policy !== 'external_allowed')
+        ) {
+          throw new Error(
+            'Rule not saved. Choose a destination covered by the wallet grant.'
+          )
+        }
         await call(id ? '/links/' + id : '/links', id ? 'PUT' : 'POST', form)
         this.formDialog.show = false
         await this.reload()

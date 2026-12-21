@@ -68,6 +68,9 @@ fn edited_rule_never_redirects_old_funds() {
 #[test]
 fn fee_reserves_and_rounding() {
     assert_eq!(whole_sats(6300, 12000, 11000, 0., 0), 6);
+    assert_eq!(whole_sats(6300, 6400, 3900, 0., 0), 3);
+    assert_eq!(whole_sats(100000, 103000, 100500, 3., 0), 97);
+    assert_eq!(whole_sats(100000, 106000, 103500, 3., 0), 100);
     assert_eq!(whole_sats(6300, 6300, 5300, 0., 0), 5);
     assert_eq!(whole_sats(100000, 100000, 99000, 3., 0), 96);
     assert_eq!(whole_sats(100000, 100000, 99000, 3., 2), 97);
@@ -140,4 +143,29 @@ fn receipt_replay_and_unknown_outcomes() {
     assert_eq!(t.state, Stage::Sent);
     assert!(!t.active);
     assert_eq!(t.result(&hash, 2000, "failed", false, false), Stage::Sent);
+}
+
+#[test]
+fn external_spending_is_explicit() {
+    let mut link = sample();
+    link.destination = EXTERNAL.into();
+    link.validate(&wallets()[..1], None).unwrap();
+    for invalid in ["", "other-owner", "EXTERNAL", "a"] {
+        link.destination = invalid.into();
+        assert!(link.validate(&wallets(), None).is_err());
+    }
+}
+
+#[test]
+fn nested_forwarding_markers_are_never_queued() {
+    let hash = "b".repeat(64);
+    let mut event = json!({"walletId":"a","paymentHash":hash,"amount":2000,"status":"success","pending":false,
+       "payment":{"wallet_id":"a","payment_hash":hash,"amount":2000,"status":"success"}});
+    assert!(incoming(&event).is_some());
+    for tag in ["autoforward", "scrubbed", "scrub"] {
+        event["payment"]["extra"] = json!({"tag":tag});
+        assert!(incoming(&event).is_none());
+        event["payment"]["extra"] = json!({"extension":tag});
+        assert!(incoming(&event).is_none());
+    }
 }

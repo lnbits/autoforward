@@ -7,6 +7,7 @@ check:
 	$(CARGO) clippy --locked --all-targets -- -D warnings
 	$(CARGO) clippy --locked --target wasm32-wasip2 --lib -- -D warnings
 	$(CARGO) test --locked
+	node --test dev/permissions.test.mjs
 frontend:
 	npm run build
 	node --check static/app.js

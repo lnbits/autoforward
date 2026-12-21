@@ -157,21 +157,19 @@ try {
           await ui.getByText('LNURLPay or LNAdress *', {exact: true}).waitFor()
           await snap('form')
           await button('Cancel', ui.locator('.q-dialog')).click()
+          await ui.locator('.q-dialog').waitFor({state: 'detached'})
           await ui.getByText('API info', {exact: true}).click()
           await ui.getByText('Create a scrub', {exact: true}).click()
           await ui
             .getByRole('heading', {name: 'Curl example', exact: true})
             .waitFor()
           if (!legacy && width === 390 && dark) {
-            await ui.locator('button').filter({hasText: 'edit'}).first().click()
+            await button('Edit rule').click()
             await ui.locator('input[type="text"]').first().fill('Edited')
             await button('Update pay link').click()
             await ui.getByText('Edited', {exact: true}).waitFor()
-            await ui
-              .locator('button')
-              .filter({hasText: 'cancel'})
-              .first()
-              .click()
+            await ui.locator('.q-dialog').waitFor({state: 'detached'})
+            await button('Delete rule').click()
             await button('OK', ui.locator('.q-dialog')).click()
             await ui
               .getByText('Edited', {exact: true})

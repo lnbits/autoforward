@@ -20,6 +20,7 @@
           </div>
         </div>
         <q-table
+          class="scrub-links"
           dense
           flat
           :rows="payLinks"
@@ -37,15 +38,31 @@
           </template>
           <template v-slot:body="props">
             <q-tr :props="props">
-              <q-td v-text="props.row.wallet"></q-td>
-              <q-td v-text="props.row.description"></q-td>
-              <q-td v-text="props.row.payoraddress"></q-td>
+              <q-td>
+                <strong class="block lt-sm">Wallet</strong>
+                <span v-text="props.row.wallet"></span>
+              </q-td>
+              <q-td>
+                <strong class="block lt-sm">Description</strong>
+                <span v-text="props.row.description"></span>
+              </q-td>
+              <q-td>
+                <strong class="block lt-sm">LNURLPay/Address</strong>
+                {{ props.row.payoraddress }}
+                <strong
+                  v-if="props.row.destination === 'external'"
+                  class="block"
+                >
+                  External payments allowed
+                </strong>
+              </q-td>
               <q-td auto-width>
                 <q-btn
                   flat
                   dense
                   size="xs"
                   @click="openUpdateDialog(props.row.id)"
+                  aria-label="Edit rule"
                   icon="edit"
                   color="light-blue"
                 ></q-btn>
@@ -54,6 +71,7 @@
                   dense
                   size="xs"
                   @click="deleteScrubLink(props.row.id)"
+                  aria-label="Delete rule"
                   icon="cancel"
                   color="pink"
                 ></q-btn>
@@ -82,8 +100,8 @@
           >.
         </p>
         <p style="font-size: 90%">
-          <strong>Important: </strong>wallet will need a float to account for
-          any fees, before being able to push a payment
+          <strong>Fees</strong> reduce the forwarded amount when your wallet has
+          too little extra balance to cover them.
         </p>
       </q-card-section>
       <q-card-section class="q-pa-none">
@@ -226,11 +244,20 @@
             map-options
             v-model="formDialog.data.destination"
             :options="recipients"
-            label="Receiving wallet *"
+            label="Destination policy *"
           />
-          <p class="text-caption">
-            For safety this build forwards only to a different wallet you own.
-            The selected wallet must receive the LNURL invoice.
+          <p
+            v-if="formDialog.data.destination === 'external'"
+            class="text-caption text-weight-bold"
+            role="alert"
+          >
+            This address can receive money outside your account. Verify the
+            destination and set a per-payment limit. Do not route funds back
+            through other forwarding services or LNbits instances.
+          </p>
+          <p v-else class="text-caption">
+            Choose a wallet to require its invoice, or allow the address to
+            receive external payments.
           </p>
         </template>
         <div class="row q-mt-lg">

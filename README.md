@@ -4,14 +4,13 @@ Rust WASM migration of **[LNbits Scrub by arcbtc, talvasconcelos and dni](https:
 
 **Unreleased development build.** Use only an isolated FakeWallet instance with synthetic payments. No release or registry entry is available.
 
-## Missing features
+## Choose a destination
 
-- **Forwarding to arbitrary Lightning addresses and LNURL-pay destinations is disabled.** The pinned host cannot reliably rule out self-payment. A missing invoice lookup stops execution, and a successful lookup omits payment direction. Allowing external payments in the wallet grant does not resolve either issue.
-- **Uncertain payments may need manual review.** Auto Forward can recover a known internal payment after a lost reply. If it cannot confirm the outcome, the receipt stays reserved. Check **Transfers** and the source wallet history before taking further action.
+Requires [LNbits dev 65ac92cb](https://github.com/lnbits/lnbits/commit/65ac92cb83845e841560c122f2f4f53720c8f9ae) or later with background self-payment rejection. Earlier development commits may report the same numeric version without the protection. Use a fresh installation. Python records stay separate.
 
-To try the tested flow, select two distinct Lightning wallets you own on the same instance. Use a test Lightning address or LNURL-pay endpoint that issues invoices in the second wallet. Keep the grant set to own wallets only. The scheduler checks the pending invoice there before spending. The [integration test](dev/host.py) supplies this setup and exercises self-payment rejection, replay and loop prevention.
-
-Requires [LNbits dev e3a66e8035a8708cae1614312dadfe57cd26d21e](https://github.com/lnbits/lnbits/commit/e3a66e8035a8708cae1614312dadfe57cd26d21e). The checkout reports 1.7.1, but released 1.7.1 lacks storage transactions and payment refresh. Fresh installations only. Existing Python records stay separate.
+- **Owned wallet** — enter a Lightning address or LNURL-pay code and choose the receiving wallet. The invoice must be pending in that wallet. Leave the spending grant restricted to your wallets.
+- **External payments allowed** — select this option explicitly, verify the address or LNURL and approve external spending for the source wallet. This allows payments outside your account, including to other users. A link with an empty destination never opts in. Keep a conservative per-payment limit.
+- **Avoid circular rules.** Core blocks direct background payments to the same wallet. Auto Forward records each outgoing invoice hash before dispatch and suppresses matching incoming events across accounts on this instance. A different forwarding service or another LNbits server issuing fresh invoices can break that chain of evidence. Never point two such services at each other.
 
 ![Forwarding rules on desktop](docs/rules.png)
 
@@ -19,11 +18,11 @@ Requires [LNbits dev e3a66e8035a8708cae1614312dadfe57cd26d21e](https://github.co
 
 ## Behavior
 
-- Create, list, edit or remove one Scrub link per owned Lightning wallet. Each link has a description and a Lightning address or LNURL-pay code. The additional receiving wallet selection enables the local safety check.
-- Confirm the separate wallet watch and background-payment prompts in LNbits. Keep the default policy of own wallets only. Set a per-payment cap appropriate to the wallet.
+- Create, list, edit or remove one Scrub link per owned Lightning wallet. Each link has a description and a Lightning address or LNURL-pay code. Choose the destination policy when saving the rule.
+- Confirm the separate wallet watch and background-payment prompts in LNbits. Set a per-payment cap appropriate to the wallet.
 - A successful incoming payment enters a private queue. Every minute the scheduled job processes up to four entries. Changing the rule cancels unsent work for its old destination. Deleting a rule leaves earlier payment attempts available for reconciliation.
-- Forwarding uses whole sats rounded down. With a float the wallet pays the entire whole-sat part. When the receipt accounts for all available funds, the component subtracts the wallet reserve and configured service fee. A percentage with no configured fee wallet cannot be distinguished from an active fee in the published settings. Core applies its actual policy before paying. Any remainder stays in the source wallet.
-- The scheduler fetches a BOLT11 invoice using the core LNURL client. Core validates the destination, URL, limits and requested amount. The component verifies the hash, expiry and amount. It checks for a pending match in the selected receiving wallet before the spend. Incoming receipts are bound to their signed invoice and trusted wallet-watch event. A reserved outgoing hash suppresses forwarding loops even if the second wallet is watched.
+- Forwarding uses whole sats rounded down. The payment cannot exceed either the receipt or the available balance after the wallet reserve and estimated service fee. Core applies its actual policy before paying. A configured percentage can overestimate the fee if the server has no fee wallet. Any remainder stays in the source wallet.
+- The scheduler fetches a BOLT11 invoice using the core LNURL client. Core validates the destination, URL, limits and requested amount. The component verifies the hash, expiry and amount. Owned-wallet rules require a matching pending incoming invoice before the spend. Incoming receipts are bound to their signed invoice and trusted wallet-watch event. A reserved outgoing hash suppresses forwarding loops even if the second wallet is watched.
 - Open **Transfers** to inspect status. A failed quote or permission check shows as unavailable. An unverified destination means no spend was initiated. A payment with a lost reply stays reserved until matched to a payment receipt. If reconciliation cannot establish its outcome, inspect the wallet history. The component never automatically sends a second payment for a receipt.
 
 ### Installation on a disposable instance
@@ -38,7 +37,8 @@ Build the ZIP as shown below. The automated test sets up an isolated local disco
 | `ext.storage.read_public` | Check only a Boolean reservation marker by hash across wallet owners. No public route exposes this table. |
 | `wallet.list`, `wallet.balance.read` | Choose owned Lightning wallets and apply their available balance and fee reserve. |
 | `wallet.payments.watch` | Receive trusted paid-invoice events for the granted wallet. |
-| `wallet.payments.refresh` | Check a candidate destination and reconcile a known payment in the wallet. |
+| `wallet.payments.read` | Verify a pending local invoice and reconcile an interrupted payment by direction, tag, hash, amount and memo. |
+| `wallet.payments.refresh` | Refresh a known outgoing payment by checking ID. |
 | `wallet.pay_invoice_background` | Fetch the LNURL invoice and pay with explicit per-wallet permission. |
 | `utils.basic` | Verify BOLT11 amount, payment hash and expiry. |
 | `scheduler.user` | Run an owner-scoped forwarding and recovery job every minute. |
@@ -52,24 +52,22 @@ All methods use LNbits account authentication through the parent bridge or an ac
 | `GET /wallets` | List owned Lightning wallets. |
 | `GET /links` | List by `wallet` or `all_wallets=true`. Pages hold up to 100 records. Use `offset` to continue. |
 | `GET /links/{link_id}` | Retrieve an owned rule. |
-| `POST /links` | Supply `wallet`, `description`, `payoraddress` and the distinct receiving wallet ID in `destination`. |
+| `POST /links` | Supply `wallet`, `description`, `payoraddress` and `destination` set to a distinct receiving wallet ID or the literal `external`. |
 | `PUT /links/{link_id}` | Update a rule without changing the source wallet. |
 | `DELETE /links/{link_id}` | Delete the rule. Revoke wallet grants separately in LNbits. |
 | `GET /activity` | List recent transfer states and whole-sat amounts, paged with `offset`. |
 
 ### Visual comparison
 
-Playwright compares the original table and new link dialog on 1440 × 960 and 390 × 844 screens in both themes. The original renders five rows per page despite a script default of ten. This build follows the rendered result. The host frame bounds the dialog and leaves the parent controls accessible. Transfers adds an expandable status panel. Selecting the source wallet reveals a second wallet selector and an explanation of the same-account restriction. Wallet grant confirmations use the LNbits parent dialogs.
+Playwright compares the original table and new link dialog on 1440 × 960 and 390 × 844 screens in both themes. The original renders five rows per page despite a script default of ten. This build follows the rendered result. The host frame bounds the dialog and leaves the parent controls accessible. Transfers adds an expandable status panel. Selecting the source wallet reveals a destination policy selector and a warning for external payments. Wallet grant confirmations use the LNbits parent dialogs.
 
-### Host limitation
+### Recovery
 
-The original Python callback checks the pending invoice's wallet by hash before paying. On the pinned revision `wallet.pay_lnurl(fetch_only=true)` returns a BOLT11 without a destination-wallet identity. Both background destination policies can authorize a self-payment. `wallet.invoice_status` requires an immutable source binding to this extension. LNURL invoices come from another service. The invoice-paid callback lacks the user ID needed by `wallet.refresh_payment`. A user schedule has the ID, but the lookup loses the payment direction and a missing hash traps the invocation.
+The scheduler claims each receipt once, verifies that its rule has not changed and reserves the invoice hash in the same transaction that marks the transfer as attempting. No network request runs inside a storage transaction. See the [core payment policy](https://github.com/lnbits/lnbits/blob/65ac92cb83845e841560c122f2f4f53720c8f9ae/lnbits/core/wasm_ext/api/background_payments.py).
 
-Reproduce with `make test-integration`. The final test omits the receiving wallet and checks self, other-wallet and separate FakeWallet invoices. The first is blocked as self-payment. Each of the others produces `Payment was not found in this wallet.` and leaves an unverified, unsent receipt. The host cannot turn a missing hash into a safe negative result for the guest. The current restricted local flow is not sufficient for general LNURL-pay forwarding.
+A lost response with no checking ID is reconciled against outgoing payments tagged `autoforward`. History lookups stop after four pages of 100 matching rows. Deep lookups can defer later queue entries to the next tick to respect the host limit of 20 wallet calls. Missing or inconsistent evidence leaves the transfer for manual review. Check **Transfers** and the source wallet history before acting. A failed or uncertain payment never causes another automatic spend for that receipt.
 
-Relevant pinned code includes [host payment methods](https://github.com/lnbits/lnbits/blob/e3a66e8035a8708cae1614312dadfe57cd26d21e/lnbits/core/wasm_ext/api/host.py#L854), [background wallet checks](https://github.com/lnbits/lnbits/blob/e3a66e8035a8708cae1614312dadfe57cd26d21e/lnbits/core/wasm_ext/api/background_payments.py), [host import exception handling](https://github.com/lnbits/lnbits/blob/e3a66e8035a8708cae1614312dadfe57cd26d21e/lnbits/core/wasm_ext/wasm/host.py#L59) and [refresh tests](https://github.com/lnbits/lnbits/blob/e3a66e8035a8708cae1614312dadfe57cd26d21e/tests/unit/test_wasm_extension_payment_refresh.py).
-
-The smallest proposed change is an enforceable reject-self option on background invoice payment. A non-throwing wallet-scoped lookup with explicit direction and a missing result would also allow reliable preflight and reconciliation. Comparing Lightning node keys cannot distinguish wallets sharing the same node.
+On core [#4469](https://github.com/lnbits/lnbits/pull/4469) the wallet-watch event has the incoming payment hash, but a local transfer does not copy the sender's tag onto the invoice. The sender writes a Boolean reservation keyed by that hash in the same transaction as the attempt. The receiver can read that single marker even when it has a different owner. No API route exposes it. History and refresh calls are owner-scoped and provide no link to a new invoice issued by an unrelated forwarder. Keep all routes through other services and servers acyclic.
 
 ### Build and tests
 
@@ -87,7 +85,7 @@ make package PYTHON="$LNBITS_CORE_PATH/.venv/bin/python"
 make test-integration PYTHON="$LNBITS_CORE_PATH/.venv/bin/python"
 ```
 
-- `make check` runs formatting, native and WASM Clippy with warnings denied and the locked Rust tests for wallet ownership, destination syntax, rounding, event direction, settlement and duplicate handling.
+- `make check` runs formatting, native and WASM Clippy with warnings denied, locked Rust tests for wallet ownership, destination syntax, rounding, event direction, settlement and duplicate handling, and Node tests for the spending prompts.
 - `make package` builds the Vue UI and WASM and checks the runtime ZIP with the registry validator. `dist/SHA256SUMS` identifies that archive.
 - `make test-integration` runs the full installer, wallet grants, FakeWallet payments, scheduled execution, failure and replay tests plus Playwright on desktop and mobile in both themes. Set `SCRUB_SOURCE` to a clean local clone containing the pinned original revision to compare both extensions. Set `SCRUB_TEST_PORT` to override port 18116.
 - Release only after external forwarding and direction checks work on a supported host. Recheck all tests and screenshots, verify Actions on main, then tag the verified commit `v0.1.0`. The tag workflow should pass its verified ZIP and checksum file to the release job. Compare both unauthenticated public downloads with that artifact. Hold registry inclusion until compatibility is verified against a released revision.

@@ -14,6 +14,28 @@ body {
   #autoforward {
     padding: 24px 16px;
   }
+  .scrub-links .q-table thead {
+    display: none;
+  }
+  .scrub-links .q-table,
+  .scrub-links .q-table tbody,
+  .scrub-links .q-table tbody tr,
+  .scrub-links .q-table tbody td {
+    display: block;
+    height: auto;
+    width: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .scrub-links .q-table tbody td {
+    padding: 4px 8px;
+    border: 0;
+  }
+  .scrub-links .q-btn {
+    min-width: 40px;
+    min-height: 40px;
+    font-size: 13px !important;
+  }
 }
 
 code {

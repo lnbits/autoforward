@@ -2,6 +2,8 @@ use crate::Result;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+pub const EXTERNAL: &str = "external";
+
 #[derive(Serialize, Deserialize)]
 pub struct Link {
     pub id: String,
@@ -24,10 +26,10 @@ impl Link {
         if !owned(&self.wallet) || prior.is_some_and(|p| p.wallet != self.wallet) {
             return Err("Not your pay link.");
         }
-        if !self.destination.is_empty()
+        if self.destination != EXTERNAL
             && (self.wallet == self.destination || !owned(&self.destination))
         {
-            return Err("Select another owned Lightning wallet.");
+            return Err("Select a receiving wallet or opt in to external payments.");
         }
         if self.description.is_empty()
             || self.description.len() > 512
@@ -125,7 +127,15 @@ pub fn incoming(v: &Value) -> Option<(&str, &str, u64)> {
     let hash = v["paymentHash"].as_str()?;
     let wallet = v["walletId"].as_str()?;
     let amount = v["amount"].as_u64()?;
-    let tags = [&v["tag"], &v["extension"], &v["extra"]["tag"]];
+    let tags = [
+        &v["tag"],
+        &v["extension"],
+        &v["extra"]["tag"],
+        &v["extra"]["extension"],
+        &v["payment"]["tag"],
+        &v["payment"]["extra"]["tag"],
+        &v["payment"]["extra"]["extension"],
+    ];
     if amount == 0
         || amount > 2_100_000_000_000_000_000
         || wallet.is_empty()
@@ -134,7 +144,7 @@ pub fn incoming(v: &Value) -> Option<(&str, &str, u64)> {
         || v["status"] != "success"
         || tags
             .iter()
-            .any(|t| matches!(t.as_str(), Some("autoforward" | "scrubbed")))
+            .any(|t| matches!(t.as_str(), Some("autoforward" | "scrubbed" | "scrub")))
         || v["payment"]["payment_hash"] != hash
         || v["payment"]["wallet_id"] != wallet
         || v["payment"]["amount"] != amount
@@ -162,16 +172,13 @@ pub fn whole_sats(receipt: u64, balance: i64, withdrawable: i64, rate: f64, cap:
     {
         return 0;
     }
-    // Match the source's full-payment branch when the wallet has a float.
-    // Core enforces the final fee policy at the instant of spending.
-    if balance as u64 > receipt {
-        return receipt / 1000;
-    }
+    // A positive float may still be smaller than the fee reserve. Only use
+    // the part of it available after both the routing and service fees.
     let mut service = (receipt as f64 / 100.0 * rate) as u64;
     if cap > 0 {
         service = service.min((cap as u64).saturating_mul(1000))
     }
-    (withdrawable as u64).saturating_sub(service) / 1000
+    receipt.min((withdrawable as u64).saturating_sub(service)) / 1000
 }
 
 fn destination_valid(value: &str) -> bool {
